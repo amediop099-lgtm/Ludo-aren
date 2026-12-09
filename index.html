@@ -1,0 +1,643 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Ludo Arena</title>
+<meta name="description" content="Jeu de Ludo pour 2 à 4 joueurs, sur le même écran ou contre l'ordinateur.">
+<meta name="theme-color" content="#EDF0F5" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0F141D" media="(prefers-color-scheme: dark)">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Ludo Arena">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&family=Nunito+Sans:wght@400;600;700&display=swap">
+<style>html,body{margin:0}:root{color-scheme:light dark;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}img{max-width:100%}</style>
+</head>
+<body>
+<style>
+/* Concept : un plateau net sur fond bleu-gris, les quatre couleurs de joueurs portent toute l'identité. */
+:root{
+  --bg:#EDF0F5; --surface:#FFFFFF; --fg:#151B26; --muted:#5B6578; --line:#CBD3E0; --cell:#FFFFFF;
+  --ink:#151B26; --ink-on:#FFFFFF;
+  --red:#D8443C; --green:#2F9D5A; --yellow:#F0B323; --blue:#2D6CDF;
+  --red-ink:#FFFFFF; --green-ink:#FFFFFF; --yellow-ink:#2B2100; --blue-ink:#FFFFFF;
+  --display:'Baloo 2',system-ui,sans-serif; --body:'Nunito Sans',system-ui,sans-serif;
+  --turn:var(--red); --turn-ink:var(--red-ink);
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#0F141D; --surface:#18202D; --fg:#EEF1F6; --muted:#9AA5B8; --line:#2D384A; --cell:#1E2735;
+    --ink:#EEF1F6; --ink-on:#0F141D;
+    --red:#EC6B62; --green:#4DBB7B; --yellow:#F4C94F; --blue:#6A97F3;
+    --red-ink:#1A0A09; --green-ink:#07180E; --yellow-ink:#2B2100; --blue-ink:#07132B;
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#0F141D; --surface:#18202D; --fg:#EEF1F6; --muted:#9AA5B8; --line:#2D384A; --cell:#1E2735;
+  --ink:#EEF1F6; --ink-on:#0F141D;
+  --red:#EC6B62; --green:#4DBB7B; --yellow:#F4C94F; --blue:#6A97F3;
+  --red-ink:#1A0A09; --green-ink:#07180E; --yellow-ink:#2B2100; --blue-ink:#07132B;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+body{
+  background:var(--bg); color:var(--fg); font:16px/1.45 var(--body);
+  padding-left:max(16px,env(safe-area-inset-left,0px));
+  padding-right:max(16px,env(safe-area-inset-right,0px));
+  padding-block:20px;
+}
+.wrap{max-width:980px;margin:0 auto}
+h1,h2,h3{font-family:var(--display);line-height:1.1;margin:0;text-wrap:balance}
+p{margin:0}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible,input:focus-visible,summary:focus-visible,.piece:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+[hidden]{display:none!important}
+
+.bg-red{background:var(--red)} .bg-green{background:var(--green)} .bg-yellow{background:var(--yellow)} .bg-blue{background:var(--blue)}
+.dot{width:14px;height:14px;border-radius:50%;flex:none;display:inline-block}
+
+/* Réglages */
+.setup{max-width:560px;margin:0 auto;display:grid;gap:20px}
+.brand{display:flex;align-items:center;gap:12px}
+.brand svg{width:44px;height:44px;flex:none}
+.brand h1{font-size:2rem;font-weight:800}
+.lead{color:var(--muted)}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:18px;display:grid;gap:18px}
+.field{display:grid;gap:8px}
+.label{font-size:.78rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.seg{display:inline-flex;gap:3px;padding:3px;border:1px solid var(--line);border-radius:10px;background:var(--bg);max-width:100%}
+.seg button{border:0;background:transparent;padding:8px 14px;border-radius:8px;font-weight:700;color:var(--muted)}
+.seg button.on{background:var(--ink);color:var(--ink-on)}
+.seg button:disabled{opacity:.55;cursor:not-allowed}
+.seg .soon{font-size:.7rem;font-weight:700;margin-left:6px;padding:2px 6px;border-radius:99px;background:var(--line);color:var(--fg)}
+.seg.sm button{padding:6px 10px;font-size:.9rem}
+.seats{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.seat{display:flex;align-items:center;gap:10px}
+.seat input{flex:1;min-width:0;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--fg);font:inherit}
+.primary{border:0;border-radius:12px;padding:14px 20px;font-family:var(--display);font-weight:700;font-size:1.15rem;background:var(--ink);color:var(--ink-on)}
+.primary.turn{background:var(--turn);color:var(--turn-ink)}
+.primary:disabled{opacity:.45;cursor:not-allowed}
+.ghost{border:1px solid var(--line);background:var(--surface);border-radius:10px;padding:8px 14px;font-weight:700}
+.rules{border:1px solid var(--line);border-radius:12px;background:var(--surface)}
+.rules summary{padding:12px 16px;font-weight:700;cursor:pointer}
+.rules ul{margin:0;padding:0 16px 14px 34px;display:grid;gap:6px;color:var(--muted)}
+.rules li b{color:var(--fg)}
+
+/* Partie */
+.gbar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
+.who{display:flex;align-items:center;gap:10px;font-family:var(--display);font-weight:700;font-size:1.3rem;min-width:0}
+.who span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.who .dot{width:18px;height:18px}
+.gbtns{display:flex;gap:8px;flex:none}
+.game{display:grid;gap:16px;grid-template-columns:minmax(0,1fr)}
+@media (min-width:860px){.game{grid-template-columns:minmax(0,600px) minmax(280px,1fr);align-items:start}}
+.board-wrap{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:8px}
+svg.board{display:block;width:100%;height:auto;aspect-ratio:1}
+.panel{display:grid;gap:16px;min-width:0}
+.dock{display:flex;align-items:center;gap:14px}
+.dock-r{display:grid;gap:8px;min-width:0;flex:1}
+#msg{min-height:2.9em;color:var(--muted)}
+.die{width:70px;height:70px;flex:none;border-radius:14px;background:var(--surface);border:3px solid var(--turn);
+  display:grid;grid-template:repeat(3,1fr)/repeat(3,1fr);place-items:center;padding:10px;cursor:pointer}
+.die i{width:11px;height:11px;border-radius:50%;background:var(--fg);opacity:0}
+.die i.on{opacity:1}
+.die.rolling{animation:shake .16s infinite}
+@keyframes shake{0%{transform:rotate(-6deg)}50%{transform:rotate(6deg)}100%{transform:rotate(-6deg)}}
+.score{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.score li{display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
+.score li.now{border-color:var(--fg);box-shadow:0 0 0 1px var(--fg)}
+.score .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:700}
+.score .tag{font-size:.75rem;color:var(--muted)}
+.pips{display:flex;gap:4px}
+.pips i{width:10px;height:10px;border-radius:50%;border:2px solid var(--line)}
+.pips i.on{border-color:transparent;background:var(--fg)}
+
+/* Plateau */
+.cell{fill:var(--cell);stroke:var(--line);stroke-width:.04}
+.f-red{fill:var(--red)} .f-green{fill:var(--green)} .f-yellow{fill:var(--yellow)} .f-blue{fill:var(--blue)}
+.s-red{fill:var(--red);fill-opacity:.3} .s-green{fill:var(--green);fill-opacity:.3} .s-yellow{fill:var(--yellow);fill-opacity:.3} .s-blue{fill:var(--blue);fill-opacity:.3}
+.base-in{fill:var(--surface)}
+.frame{fill:none;stroke:var(--line);stroke-width:.06}
+.star{fill:var(--muted)}
+.c-red{fill:var(--red)} .c-green{fill:var(--green)} .c-yellow{fill:var(--yellow)} .c-blue{fill:var(--blue)}
+.piece{transition:transform .15s linear}
+.noanim .piece{transition:none}
+.piece .ring{fill:transparent;stroke:none;pointer-events:all}
+.piece .sh{fill:#000;fill-opacity:.25}
+.piece .body{stroke:var(--surface);stroke-width:.07}
+.piece .shine{fill:#fff;fill-opacity:.5}
+.piece.can{cursor:pointer}
+.piece.can .ring{stroke:var(--fg);stroke-width:.08;animation:pulse .8s ease-in-out infinite alternate}
+@keyframes pulse{from{stroke-opacity:.3}to{stroke-opacity:1}}
+
+/* Fenêtre */
+.overlay{position:fixed;inset:0;display:grid;place-items:center;z-index:20;background:rgba(8,12,20,.55);
+  padding:calc(16px + env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-right,0px)) calc(16px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))}
+.modal{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:22px;max-width:380px;width:100%;display:grid;gap:14px;text-align:center}
+.modal h2{font-size:1.6rem}
+.modal .row{display:grid;gap:10px}
+.chip{display:inline-flex;align-items:center;gap:8px;justify-self:center;padding:6px 14px;border-radius:99px;font-weight:700}
+@media (prefers-reduced-motion:reduce){
+  .piece{transition:none}
+  .die.rolling{animation:none}
+  .piece.can .ring{animation:none;stroke-opacity:1}
+}
+</style>
+
+<div class="wrap">
+  <!-- Écran de réglages -->
+  <section id="setup" class="setup">
+    <div class="brand">
+      <svg viewBox="0 0 44 44" aria-hidden="true">
+        <rect x="2" y="2" width="20" height="20" rx="5" class="c-red"/>
+        <rect x="24" y="2" width="18" height="20" rx="5" class="c-green"/>
+        <rect x="24" y="24" width="18" height="18" rx="5" class="c-yellow"/>
+        <rect x="2" y="24" width="20" height="18" rx="5" class="c-blue"/>
+      </svg>
+      <h1>Ludo Arena</h1>
+    </div>
+    <p class="lead">Ramène tes quatre pions au centre avant les autres. Joue à plusieurs sur le même écran ou contre l'ordinateur.</p>
+
+    <div class="card">
+      <div class="field">
+        <span class="label">Mode</span>
+        <div class="seg" role="group" aria-label="Mode de jeu">
+          <button type="button" class="on" aria-pressed="true">Même écran</button>
+          <button type="button" disabled>En ligne<span class="soon">bientôt</span></button>
+        </div>
+      </div>
+      <div class="field">
+        <span class="label">Nombre de joueurs</span>
+        <div class="seg" id="nSeg" role="group" aria-label="Nombre de joueurs"></div>
+      </div>
+      <div class="field">
+        <span class="label">Joueurs</span>
+        <ul class="seats" id="seats"></ul>
+      </div>
+      <button type="button" class="primary" id="startBtn">Lancer la partie</button>
+    </div>
+
+    <details class="rules">
+      <summary>Règles du jeu</summary>
+      <ul class="rules-body"></ul>
+    </details>
+  </section>
+
+  <!-- Écran de partie -->
+  <section id="game" hidden>
+    <header class="gbar">
+      <div class="who"><span class="dot" id="whoDot"></span><span id="whoName"></span></div>
+      <div class="gbtns">
+        <button type="button" class="ghost" id="soundBtn" aria-pressed="true">Son activé</button>
+        <button type="button" class="ghost" id="menuBtn">Menu</button>
+      </div>
+    </header>
+    <div class="game">
+      <div class="board-wrap"><svg id="board" class="board" viewBox="0 0 15 15" role="img" aria-label="Plateau de Ludo"></svg></div>
+      <aside class="panel">
+        <div class="dock">
+          <div class="die" id="die" aria-label="Dé"></div>
+          <div class="dock-r">
+            <button type="button" class="primary turn" id="rollBtn">Lancer le dé</button>
+          </div>
+        </div>
+        <p id="msg" aria-live="polite"></p>
+        <ul class="score" id="score"></ul>
+        <details class="rules">
+          <summary>Règles du jeu</summary>
+          <ul class="rules-body"></ul>
+        </details>
+      </aside>
+    </div>
+    <div class="overlay" id="overlay" hidden><div class="modal" id="modal"></div></div>
+  </section>
+</div>
+
+<script>
+(()=>{
+'use strict';
+const $=s=>document.querySelector(s);
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+const COLORS=['red','green','yellow','blue'];
+const NAMES={red:'Rouge',green:'Vert',yellow:'Jaune',blue:'Bleu'};
+const START={red:0,green:13,yellow:26,blue:39};
+const BASE={red:[0,0],green:[0,9],yellow:[9,9],blue:[9,0]};
+const DIR={red:[-1,0],green:[0,-1],yellow:[1,0],blue:[0,1]};
+const ACTIVE={2:[0,2],3:[0,1,2],4:[0,1,2,3]};
+const SAFE=new Set([0,13,26,39,8,21,34,47]);
+
+// Chemin de 52 cases (ligne, colonne), dans le sens des aiguilles d'une montre
+const TRACK=[];
+const add=(r,c)=>TRACK.push([r,c]);
+for(let c=1;c<=5;c++)add(6,c);
+for(let r=5;r>=0;r--)add(r,6);
+add(0,7);add(0,8);
+for(let r=1;r<=5;r++)add(r,8);
+for(let c=9;c<=14;c++)add(6,c);
+add(7,14);add(8,14);
+for(let c=13;c>=9;c--)add(8,c);
+for(let r=9;r<=14;r++)add(r,8);
+add(14,7);add(14,6);
+for(let r=13;r>=9;r--)add(r,6);
+for(let c=5;c>=0;c--)add(8,c);
+add(7,0);add(6,0);
+const HOME={red:[],green:[],yellow:[],blue:[]};
+for(let k=1;k<=5;k++){HOME.red.push([7,k]);HOME.green.push([k,7]);HOME.yellow.push([7,14-k]);HOME.blue.push([14-k,7]);}
+
+const RULES=[
+ '<b>But :</b> ramener tes 4 pions au centre du plateau. Le premier qui y arrive gagne.',
+ '<b>Sortir un pion :</b> il faut un 6. Si tous tes pions sont à la maison, tu n\'as qu\'un seul lancer par tour.',
+ '<b>Rejouer :</b> un 6 te fait rejouer, jusqu\'à trois lancers d\'affilée. Une capture ou un pion arrivé au centre te fait aussi rejouer. Trois 6 de suite font perdre le tour.',
+ '<b>Capturer :</b> tomber sur un pion adverse le renvoie à sa maison. Impossible sur une case étoile, sur une case de départ ou si l\'adversaire a deux pions sur la case.',
+ '<b>Arrivée :</b> il faut le nombre exact pour entrer au centre.'
+];
+document.querySelectorAll('.rules-body').forEach(el=>{el.innerHTML=RULES.map(r=>`<li>${r}</li>`).join('');});
+
+/* ---------- Sons (synthétisés, aucun fichier) ---------- */
+let actx=null,muted=false;
+try{muted=localStorage.getItem('ludo-muted')==='1';}catch(e){}
+function ac(){
+  if(!actx){try{actx=new (window.AudioContext||window.webkitAudioContext)();}catch(e){}}
+  if(actx&&actx.state==='suspended')actx.resume();
+  return actx;
+}
+function tone(f,d,o){
+  if(muted)return;
+  const a=ac();if(!a)return;
+  o=o||{};
+  const t=a.currentTime+(o.at||0),osc=a.createOscillator(),gn=a.createGain(),v=o.vol||.15;
+  osc.type=o.type||'sine';
+  osc.frequency.setValueAtTime(f,t);
+  if(o.slide)osc.frequency.exponentialRampToValueAtTime(Math.max(30,f*o.slide),t+d);
+  gn.gain.setValueAtTime(.0001,t);
+  gn.gain.exponentialRampToValueAtTime(v,t+.01);
+  gn.gain.exponentialRampToValueAtTime(.0001,t+d);
+  osc.connect(gn);gn.connect(a.destination);
+  osc.start(t);osc.stop(t+d+.03);
+}
+const SFX={
+  tick(){tone(500+Math.random()*700,.05,{type:'square',vol:.04});},
+  land(){tone(240,.14,{type:'triangle',vol:.2,slide:.6});},
+  step(){tone(560,.06,{type:'triangle',vol:.1});},
+  out(){tone(440,.1,{vol:.14});tone(660,.16,{vol:.14,at:.09});},
+  capture(){tone(320,.28,{type:'sawtooth',vol:.12,slide:.35});tone(160,.3,{type:'square',vol:.08,at:.08,slide:.5});},
+  six(){[523,659,784].forEach((f,k)=>tone(f,.14,{vol:.12,at:k*.09}));},
+  home(){[659,784,988,1319].forEach((f,k)=>tone(f,.16,{vol:.13,at:k*.1}));},
+  nomove(){tone(200,.22,{type:'sawtooth',vol:.08,slide:.6});},
+  turn(){tone(880,.07,{vol:.06});},
+  win(){[523,659,784,1047,784,1047,1319].forEach((f,k)=>tone(f,.22,{vol:.14,at:.15+k*.14}));}
+};
+
+/* ---------- Réglages ---------- */
+const cfg={n:2,type:['human','bot','bot','bot'],names:['','','','']};
+const def=ci=>(cfg.type[ci]==='bot'?'Ordi ':'Joueur ')+NAMES[COLORS[ci]];
+
+function renderSetup(){
+  $('#nSeg').innerHTML=[2,3,4].map(n=>`<button type="button" data-n="${n}" class="${cfg.n===n?'on':''}" aria-pressed="${cfg.n===n}">${n} joueurs</button>`).join('');
+  $('#seats').innerHTML=ACTIVE[cfg.n].map(ci=>{
+    const c=COLORS[ci],t=cfg.type[ci];
+    return `<li class="seat"><span class="dot bg-${c}"></span>
+      <input type="text" maxlength="14" data-ci="${ci}" value="${esc(cfg.names[ci])}" placeholder="${esc(def(ci))}" aria-label="Nom du joueur ${NAMES[c]}">
+      <div class="seg sm" role="group" aria-label="Type de joueur ${NAMES[c]}">
+        <button type="button" data-ci="${ci}" data-t="human" class="${t==='human'?'on':''}" aria-pressed="${t==='human'}">Humain</button>
+        <button type="button" data-ci="${ci}" data-t="bot" class="${t==='bot'?'on':''}" aria-pressed="${t==='bot'}">Ordi</button>
+      </div></li>`;
+  }).join('');
+}
+$('#nSeg').addEventListener('click',e=>{const b=e.target.closest('button[data-n]');if(!b)return;cfg.n=+b.dataset.n;renderSetup();});
+$('#seats').addEventListener('click',e=>{const b=e.target.closest('button[data-t]');if(!b)return;cfg.type[+b.dataset.ci]=b.dataset.t;renderSetup();});
+$('#seats').addEventListener('input',e=>{const i=e.target.closest('input[data-ci]');if(i)cfg.names[+i.dataset.ci]=i.value;});
+
+/* ---------- Partie ---------- */
+let G=null;
+let pieceEls={};
+const cur=g=>g.seats[g.turn];
+
+function coord(color,p,i){
+  if(p<0){const [r0,c0]=BASE[color];return {x:c0+(i%2?4:2),y:r0+(i<2?2:4)};}
+  if(p<=50){const [r,c]=TRACK[(START[color]+p)%52];return {x:c+.5,y:r+.5};}
+  if(p<=55){const [r,c]=HOME[color][p-51];return {x:c+.5,y:r+.5};}
+  const d=DIR[color],o=(i-1.5)*.3;
+  return {x:7.5+d[0]*.8-d[1]*o,y:7.5+d[1]*.8+d[0]*o,fin:true};
+}
+
+function starPts(cx,cy,R,r){
+  const pts=[];
+  for(let k=0;k<10;k++){const a=-Math.PI/2+k*Math.PI/5,rad=k%2?r:R;pts.push((cx+Math.cos(a)*rad).toFixed(3)+','+(cy+Math.sin(a)*rad).toFixed(3));}
+  return pts.join(' ');
+}
+
+function buildBoard(g){
+  let s='';
+  for(const c of COLORS){
+    const [r0,c0]=BASE[c];
+    s+=`<rect x="${c0}" y="${r0}" width="6" height="6" class="f-${c}"/>`;
+    s+=`<rect x="${c0+1}" y="${r0+1}" width="4" height="4" rx=".6" class="base-in"/>`;
+    for(let i=0;i<4;i++){s+=`<circle cx="${c0+(i%2?4:2)}" cy="${r0+(i<2?2:4)}" r=".55" class="s-${c}"/>`;}
+  }
+  const startOf={};COLORS.forEach(c=>startOf[START[c]]=c);
+  TRACK.forEach(([r,c],i)=>{
+    s+=`<rect x="${c}" y="${r}" width="1" height="1" class="cell${startOf[i]?' f-'+startOf[i]:''}"/>`;
+  });
+  for(const c of COLORS)HOME[c].forEach(([r,cc])=>{s+=`<rect x="${cc}" y="${r}" width="1" height="1" class="cell f-${c}"/>`;});
+  s+=`<polygon points="6,6 7.5,7.5 6,9" class="f-red"/><polygon points="6,6 9,6 7.5,7.5" class="f-green"/><polygon points="9,6 9,9 7.5,7.5" class="f-yellow"/><polygon points="6,9 9,9 7.5,7.5" class="f-blue"/>`;
+  [8,21,34,47].forEach(i=>{const [r,c]=TRACK[i];s+=`<polygon points="${starPts(c+.5,r+.5,.3,.13)}" class="star"/>`;});
+  s+=`<rect x="0" y="0" width="15" height="15" class="frame"/>`;
+  s+='<g id="pieces">';
+  for(const seat of g.seats)for(let i=0;i<4;i++){
+    s+=`<g class="piece" data-c="${seat.color}" data-i="${i}" role="button" tabindex="-1" aria-label="Pion ${NAMES[seat.color]} ${i+1}">
+      <circle class="ring" r=".5"/><circle class="sh" cy=".06" r=".36"/><circle class="body c-${seat.color}" r=".34"/><circle class="shine" cx="-.11" cy="-.11" r=".12"/></g>`;
+  }
+  s+='</g>';
+  const svg=$('#board');
+  svg.innerHTML=s;
+  pieceEls={};
+  svg.querySelectorAll('.piece').forEach(el=>{
+    const c=el.dataset.c,i=+el.dataset.i;
+    (pieceEls[c]=pieceEls[c]||[])[i]=el;
+    el.addEventListener('click',()=>onPiece(c,i));
+    el.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();onPiece(c,i);}});
+  });
+}
+
+function renderPieces(){
+  const g=G;if(!g)return;
+  const items=[];
+  for(const s of g.seats)for(let i=0;i<4;i++){const p=g.pieces[s.color][i];items.push({c:s.color,i,p,pos:coord(s.color,p,i)});}
+  const groups={};
+  for(const it of items){if(it.p<0||it.pos.fin)continue;const k=it.pos.x+','+it.pos.y;(groups[k]=groups[k]||[]).push(it);}
+  const seat=cur(g);
+  for(const it of items){
+    let x=it.pos.x,y=it.pos.y,sc=it.pos.fin?.55:1;
+    if(it.p>=0&&!it.pos.fin){
+      const grp=groups[x+','+y];
+      if(grp.length>1){
+        const idx=grp.indexOf(it),n=grp.length;
+        sc=.72;
+        if(n===2){x+=idx?.2:-.2;}
+        else{const a=(idx/n)*Math.PI*2-Math.PI/2;x+=Math.cos(a)*.22;y+=Math.sin(a)*.22;}
+      }
+    }
+    const el=pieceEls[it.c][it.i];
+    el.style.transform=`translate(${x}px,${y}px) scale(${sc})`;
+    const can=g.phase==='move'&&!seat.bot&&seat.color===it.c&&g.legal.includes(it.i);
+    el.classList.toggle('can',can);
+    el.setAttribute('tabindex',can?'0':'-1');
+  }
+}
+function front(el){$('#pieces').appendChild(el);el.getBoundingClientRect();}
+
+const PIPS={1:[4],2:[0,8],3:[0,4,8],4:[0,2,6,8],5:[0,2,4,6,8],6:[0,2,3,5,6,8]};
+$('#die').innerHTML='<i></i>'.repeat(9);
+function setDie(n){
+  const pips=$('#die').children,on=PIPS[n]||[];
+  for(let k=0;k<9;k++)pips[k].classList.toggle('on',on.includes(k));
+}
+const setMsg=t=>{$('#msg').textContent=t;};
+
+function updateUI(){
+  const g=G,s=cur(g);
+  const game=$('#game');
+  game.style.setProperty('--turn',`var(--${s.color})`);
+  game.style.setProperty('--turn-ink',`var(--${s.color}-ink)`);
+  $('#whoDot').className='dot bg-'+s.color;
+  $('#whoName').textContent=s.name;
+  const btn=$('#rollBtn');
+  const mine=!s.bot&&g.phase==='roll'&&!g.busy&&!g.over;
+  btn.disabled=!mine;
+  btn.textContent=s.bot?'L\'ordinateur joue…':(g.phase==='move'?'Choisis un pion':'Lancer le dé');
+  $('#score').innerHTML=g.seats.map((seat,idx)=>{
+    const done=g.pieces[seat.color].filter(p=>p===56).length;
+    return `<li class="${idx===g.turn?'now':''}"><span class="dot bg-${seat.color}"></span><span class="nm">${esc(seat.name)}</span>${seat.bot?'<span class="tag">ordi</span>':''}<span class="pips" aria-label="${done} pions arrivés sur 4">${[0,1,2,3].map(k=>`<i class="${k<done?'on':''}"></i>`).join('')}</span></li>`;
+  }).join('');
+}
+
+async function wait(g,ms){
+  await sleep(ms);
+  while(g.paused&&G===g)await sleep(120);
+  return G===g&&!g.over;
+}
+
+function legalMoves(g,color,roll){
+  const out=[];
+  g.pieces[color].forEach((p,i)=>{
+    if(p===-1){if(roll===6)out.push(i);}
+    else if(p+roll<=56)out.push(i);
+  });
+  return out;
+}
+function opponentsAt(g,a,color){
+  const r={};
+  for(const s of g.seats){
+    if(s.color===color)continue;
+    g.pieces[s.color].forEach((p,i)=>{if(p>=0&&p<=50&&(START[s.color]+p)%52===a)(r[s.color]=r[s.color]||[]).push(i);});
+  }
+  return r;
+}
+function danger(g,a,color){
+  for(const s of g.seats){
+    if(s.color===color)continue;
+    for(const p of g.pieces[s.color]){
+      if(p<0||p>50)continue;
+      const d=(a-(START[s.color]+p)%52+52)%52;
+      if(d>=1&&d<=6)return true;
+    }
+  }
+  return false;
+}
+function score(g,color,i,roll){
+  const p=g.pieces[color][i],np=p<0?0:p+roll;
+  let sc=0;
+  if(np===56)sc+=100;
+  if(p<0)sc+=45;else sc+=roll+np*.1;
+  if(np>50&&np<56)sc+=10;
+  if(np<=50){
+    const a=(START[color]+np)%52,safe=SAFE.has(a);
+    let cap=0;
+    if(!safe)for(const l of Object.values(opponentsAt(g,a,color)))if(l.length===1)cap++;
+    sc+=cap*55;
+    if(safe)sc+=14;
+    else if(!cap){
+      const own=g.pieces[color].some((q,j)=>j!==i&&q===np);
+      if(!own&&danger(g,a,color))sc-=22;
+    }
+  }
+  if(p>=0&&p<=50){const a0=(START[color]+p)%52;if(!SAFE.has(a0)&&danger(g,a0,color))sc+=16;}
+  return sc+Math.random()*4;
+}
+
+function startTurn(g,msg){
+  if(G!==g||g.over)return;
+  g.phase='roll';g.roll=null;g.busy=false;g.legal=[];
+  const s=cur(g);
+  setMsg(msg||(s.bot?`${s.name} joue…`:`${s.name}, lance le dé.`));
+  if(!s.bot)SFX.turn();
+  updateUI();renderPieces();
+  if(s.bot)(async()=>{if(await wait(g,800))doRoll(g);})();
+}
+function nextTurn(g){
+  g.tries=0;g.sixes=0;g.turn=(g.turn+1)%g.seats.length;
+  startTurn(g);
+}
+
+async function doRoll(g){
+  if(G!==g||g.over||g.busy||g.phase!=='roll')return;
+  g.busy=true;updateUI();
+  const seat=cur(g);
+  const roll=1+Math.floor(Math.random()*6);
+  $('#die').classList.add('rolling');
+  for(let k=0;k<8;k++){setDie(1+Math.floor(Math.random()*6));SFX.tick();if(!await wait(g,70))return;}
+  $('#die').classList.remove('rolling');
+  setDie(roll);g.roll=roll;SFX.land();
+  if(roll===6)setTimeout(SFX.six,140);
+  g.sixes=roll===6?g.sixes+1:0;
+  if(g.sixes===3){
+    setMsg('Trois 6 de suite : le tour est perdu.');
+    if(!await wait(g,1300))return;
+    return nextTurn(g);
+  }
+  const legal=legalMoves(g,seat.color,roll);
+  if(!legal.length){
+    setMsg(`${roll} : aucun pion ne peut bouger.`);SFX.nomove();
+    if(!await wait(g,1200))return;
+    return nextTurn(g);
+  }
+  if(legal.length===1||seat.bot){
+    let pick=legal[0];
+    if(legal.length>1){
+      let best=-1e9;
+      for(const i of legal){const sc=score(g,seat.color,i,roll);if(sc>best){best=sc;pick=i;}}
+    }
+    if(!await wait(g,seat.bot?550:380))return;
+    return doMove(g,pick,roll);
+  }
+  g.phase='move';g.legal=legal;g.busy=false;
+  setMsg(`${roll} ! Touche le pion à déplacer.`);
+  updateUI();renderPieces();
+}
+
+function onPiece(color,i){
+  const g=G;
+  if(!g||g.over||g.phase!=='move'||g.busy)return;
+  const s=cur(g);
+  if(s.bot||s.color!==color||!g.legal.includes(i))return;
+  g.busy=true;
+  doMove(g,i,g.roll);
+}
+
+async function doMove(g,i,roll){
+  const seat=cur(g),col=seat.color,arr=g.pieces[col];
+  g.phase='moving';g.legal=[];g.busy=true;
+  updateUI();
+  front(pieceEls[col][i]);
+  let p=arr[i];
+  if(p===-1){arr[i]=0;renderPieces();SFX.out();if(!await wait(g,330))return;}
+  else{
+    for(let k=0;k<roll;k++){arr[i]=++p;renderPieces();SFX.step();if(!await wait(g,150))return;}
+  }
+  let captured=0;
+  if(arr[i]<=50){
+    const a=(START[col]+arr[i])%52;
+    if(!SAFE.has(a)){
+      for(const [oc,list] of Object.entries(opponentsAt(g,a,col))){
+        if(list.length===1){g.pieces[oc][list[0]]=-1;captured++;}
+      }
+    }
+  }
+  renderPieces();updateUI();
+  const fin=arr[i]===56;
+  if(captured)SFX.capture();else if(fin)SFX.home();
+  if(arr.every(q=>q===56)){g.over=true;showWin(seat);return;}
+  if(roll===6||captured||fin){
+    const m=captured?'Pion capturé ! Rejoue.':fin?'Un pion est arrivé ! Rejoue.':'Un 6 : rejoue !';
+    setMsg(m);
+    if(!await wait(g,captured?800:550))return;
+    startTurn(g,seat.bot?`${seat.name} rejoue…`:`${m.replace(/ ?Rejoue\.| ?Rejoue ?!/,'')} ${seat.name}, lance le dé.`.trim());
+  }else{
+    if(!await wait(g,450))return;
+    nextTurn(g);
+  }
+}
+
+/* ---------- Fenêtres ---------- */
+function openModal(html){$('#modal').innerHTML=html;$('#overlay').hidden=false;const b=$('#modal button');if(b)b.focus();}
+function closeModal(){$('#overlay').hidden=true;}
+function showWin(seat){
+  setMsg('Partie terminée.');updateUI();SFX.win();
+  openModal(`<h2>Victoire !</h2>
+    <span class="chip bg-${seat.color}" style="color:var(--${seat.color}-ink)">${esc(seat.name)}</span>
+    <p>a ramené ses 4 pions au centre.</p>
+    <div class="row"><button type="button" class="primary" data-act="again">Rejouer</button>
+    <button type="button" class="ghost" data-act="setup">Changer les joueurs</button></div>`);
+}
+$('#menuBtn').addEventListener('click',()=>{
+  if(!G)return;
+  G.paused=true;
+  openModal(`<h2>Menu</h2><div class="row">
+    <button type="button" class="primary" data-act="resume">Reprendre</button>
+    <button type="button" class="ghost" data-act="again">Recommencer</button>
+    <button type="button" class="ghost" data-act="setup">Changer les joueurs</button></div>`);
+});
+$('#modal').addEventListener('click',e=>{
+  const b=e.target.closest('button[data-act]');if(!b)return;
+  const a=b.dataset.act;
+  closeModal();
+  if(a==='resume'){if(G)G.paused=false;}
+  else if(a==='again')startGame();
+  else if(a==='setup'){G=null;show('setup');}
+});
+$('#overlay').addEventListener('click',e=>{if(e.target.id==='overlay'&&G&&!G.over){G.paused=false;closeModal();}});
+
+function syncSound(){
+  const b=$('#soundBtn');
+  b.textContent=muted?'Son coupé':'Son activé';
+  b.setAttribute('aria-pressed',String(!muted));
+}
+$('#soundBtn').addEventListener('click',()=>{
+  muted=!muted;
+  try{localStorage.setItem('ludo-muted',muted?'1':'0');}catch(e){}
+  syncSound();
+  if(!muted)SFX.turn();
+});
+syncSound();
+$('#rollBtn').addEventListener('click',()=>{if(G&&!cur(G).bot)doRoll(G);});
+$('#die').addEventListener('click',()=>{if(G&&!cur(G).bot)doRoll(G);});
+
+function show(which){
+  $('#setup').hidden=which!=='setup';
+  $('#game').hidden=which!=='game';
+  window.scrollTo(0,0);
+}
+
+function startGame(){
+  ac();
+  const seats=ACTIVE[cfg.n].map(ci=>{
+    const color=COLORS[ci],bot=cfg.type[ci]==='bot';
+    return {color,bot,name:(cfg.names[ci]||'').trim()||def(ci)};
+  });
+  const pieces={};seats.forEach(s=>pieces[s.color]=[-1,-1,-1,-1]);
+  const g=G={seats,pieces,turn:0,phase:'idle',roll:null,sixes:0,tries:0,busy:false,legal:[],over:false,paused:false};
+  show('game');
+  buildBoard(g);
+  const svg=$('#board');
+  svg.classList.add('noanim');
+  renderPieces();
+  svg.getBoundingClientRect();
+  svg.classList.remove('noanim');
+  setDie(null);
+  startTurn(g);
+}
+$('#startBtn').addEventListener('click',startGame);
+
+renderSetup();
+})();
+</script>
+<script>if('serviceWorker' in navigator){addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));}</script>
+</body>
+</html>
